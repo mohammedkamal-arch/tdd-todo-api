@@ -21,4 +21,11 @@ class Task extends Model
         'is_completed' => 'boolean',
         'completed_at' => 'datetime',
     ];
+
+    protected $hidden = [];
+
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
 }
