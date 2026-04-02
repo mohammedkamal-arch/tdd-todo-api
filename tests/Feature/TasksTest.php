@@ -119,4 +119,87 @@ class TasksTest extends TestCase
             'updated_at',
         ]);
     }
+
+    public function test_guset_user_cannot_view_tasks(): void
+    {
+        $response = $this->getJson('/api/tasks');
+
+        $response->assertStatus(401);
+    }
+
+    public function test_tasks_are_returned_in_paginated_format(): void
+    {
+        $user = User::factory()->create();
+
+        for ($i = 1; $i <= 15; $i++) {
+            $this->actingAs($user)->postJson('/api/tasks', [
+                'title' => "Task $i",
+                'description' => "Description for task $i",
+            ]);
+        }
+
+        $response = $this->actingAs($user)->getJson('/api/tasks?page=1&per_page=10');
+
+        $response->assertStatus(200);
+        $response->assertJsonStructure([
+            'data',
+            'links',
+            'meta',
+        ]);
+        $response->assertJsonCount(10, 'data');
+    }
+
+    public function test_user_can_view_their_tasks_only(): void
+    {
+        $user = User::factory()->create();
+        $otherUser = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/tasks', [
+            'title' => 'Task 1',
+            'description' => 'Task 1 for user',
+        ]);
+        $this->actingAs($user)->postJson('/api/tasks', [
+            'title' => 'Task 2',
+            'description' => 'Task 2 for user',
+        ]);
+
+        $this->actingAs($otherUser)->postJson('/api/tasks', [
+            'title' => 'Task 3',
+            'description' => 'Task 3 for other user',
+        ]);
+
+        $response = $this->actingAs($user)->getJson('/api/tasks');
+
+        $response->assertStatus(200);
+        $response->assertJsonCount(2, 'data');
+        $response->assertJsonFragment([
+            'title' => 'Task 1',
+            'description' => 'Task 1 for user',
+        ]);
+        $response->assertJsonFragment([
+            'title' => 'Task 2',
+            'description' => 'Task 2 for user',
+        ]);
+        $response->assertJsonMissing([
+            'title' => 'Task 3',
+            'description' => 'Task 3 for other user',
+        ]);
+
+        $response = $this->actingAs($otherUser)->getJson('/api/tasks');
+
+        $response->assertStatus(200);
+        $response->assertJsonCount(1, 'data');
+        $response->assertJsonMissing([
+            'title' => 'Task 1',
+            'description' => 'Task 1 for user',
+        ]);
+        $response->assertJsonMissing([
+            'title' => 'Task 2',
+            'description' => 'Task 2 for user',
+        ]);
+        $response->assertJsonFragment([
+            'title' => 'Task 3',
+            'description' => 'Task 3 for other user',
+        ]);
+    }
 }
